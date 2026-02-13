@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=../vendor/symfony/dependency-injection/Loader/schema/services.schema.json
+parameters:
+    baselinker.marketplaces.allegro_source_ids: [ 123, 456 ]
+    baselinker.marketplaces.amazon_source_ids: [ 789 ]
+
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+        bind:
+            Psr\Log\LoggerInterface $integrationLogger: '@monolog.logger.integration'
+
+    App\:
+        resource: '../src/'
+
+    App\Integration\Baselinker\Domain\Port\OrderStoreInterface:
+        class: App\Integration\Baselinker\Infrastructure\Persistence\InMemoryOrderStore
+
+    App\Integration\Baselinker\Infrastructure\Baselinker\Client\BaselinkerClient:
+        arguments:
+            $apiToken: '%env(BASELINKER_API_TOKEN)%'
+            $apiUrl: '%env(BASELINKER_API_URL)%'
+    App\Integration\Baselinker\Infrastructure\Baselinker\Client\BaselinkerClientInterface:
+        alias: App\Integration\Baselinker\Infrastructure\Baselinker\Client\BaselinkerClient
+
+    App\Integration\Baselinker\Infrastructure\Baselinker\Client\BaselinkerOrderFetcher:
+    App\Integration\Baselinker\Infrastructure\Baselinker\Client\BaselinkerOrderFetcherInterface:
+        alias: App\Integration\Baselinker\Infrastructure\Baselinker\Client\BaselinkerOrderFetcher
+
+    App\Integration\Baselinker\Infrastructure\Baselinker\Marketplace\MarketplaceAdapterRegistry:
+        arguments:
+            $adapters: !tagged_iterator 'app.baselinker.marketplace_adapter'
+
+    App\Integration\Baselinker\Infrastructure\Baselinker\Marketplace\AllegroMarketplaceAdapter:
+        arguments:
+            $orderFetcher: '@App\Integration\Baselinker\Infrastructure\Baselinker\Client\BaselinkerOrderFetcher'
+            $sourceIds: '%baselinker.marketplaces.allegro_source_ids%'
+        tags: ['app.baselinker.marketplace_adapter']
+
+    App\Integration\Baselinker\Infrastructure\Baselinker\Marketplace\AmazonMarketplaceAdapter:
+        arguments:
+            $orderFetcher: '@App\Integration\Baselinker\Infrastructure\Baselinker\Client\BaselinkerOrderFetcher'
+            $sourceIds: '%baselinker.marketplaces.amazon_source_ids%'
+        tags: ['app.baselinker.marketplace_adapter']
+
+    App\Integration\Baselinker\Infrastructure\Observability\BaselinkerClientLoggingDecorator:
+        decorates: App\Integration\Baselinker\Infrastructure\Baselinker\Client\BaselinkerClientInterface
+        arguments:
+            $inner: '@App\Integration\Baselinker\Infrastructure\Observability\BaselinkerClientLoggingDecorator.inner'
